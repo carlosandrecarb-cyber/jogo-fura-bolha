@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Operação Fura-Bolha</title>
+    <!-- Usando Inter font para um visual autêntico de aplicativo moderno -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-base: #000000;
+            --bg-surface: #16181c;
+            --bg-surface-hover: #1d1f23;
+            --border-color: #2f3336;
+            --text-primary: #e7e9ea;
+            --text-secondary: #71767b;
+            --accent-blue: #1d9bf0;
+            --accent-red: #f91880;
+            --accent-green: #00ba7c;
+            --accent-gold: #ffd700;
+            
+            --bubble-red: rgba(249, 24, 128, 0.15);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: #222;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden; /* Evita rolagem no body, apenas no app */
+        }
+
+        /* O "Celular" */
+        #app-wrapper {
+            width: 100%;
+            height: 100vh;
+            max-width: 428px; /* Tamanho exato de um iPhone Pro Max */
+            background-color: var(--bg-base);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            color: var(--text-primary);
+        }
+
+        @media (min-width: 450px) {
+            #app-wrapper {
+                height: 90vh;
+                border-radius: 40px;
+                border: 8px solid #333;
+                box-shadow: 0 20px 40px rgba(0,0,0,0.8);
+                overflow: hidden;
+            }
+            
+            /* Detalhe do Notch/Ilha Dinâmica para dar realismo no PC */
+            #app-wrapper::before {
+                content: '';
+                position: absolute;
+                top: 0;
+                left: 50%;
+                transform: translateX(-50%);
+                width: 120px;
+                height: 25px;
+                background-color: #333;
+                border-bottom-left-radius: 20px;
+                border-bottom-right-radius: 20px;
+                z-index: 100;
+            }
+        }
+
+        /* Áreas do App */
+        .screen {
+            display: none;
+            flex-direction: column;
+            height: 100%;
+            width: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            background-color: var(--bg-base);
+            z-index: 10;
+        }
+        .screen.active {
+            display: flex;
+        }
+
+        /* --- UI AUTÊNTICA DE REDE SOCIAL --- */
+        
+        /* Top Bar */
+        .top-nav {
+            position: sticky;
+            top: 0;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border-color);
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 40;
+            padding-top: max(15px, env(safe-area-inset-top)); /* Para iPhones com notch */
+        }
+        .app-logo {
+            font-size: 1.2rem;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+        }
+        .app-logo span { color: var(--accent-red); }
+        .phase-indicator {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--accent-blue);
+            background: rgba(29, 155, 240, 0.1);
+            padding: 4px 10px;
+            border-radius: 12px;
+        }
+
+        /* Barra de Progresso do Tempo (Estilo Story do Instagram) */
+        .story-progress-container {
+            width: 100%;
+            height: 3px;
+            background-color: var(--border-color);
+            position: absolute;
+            bottom: -1px;
+            left: 0;
+        }
+        .story-progress-fill {
+            height: 100%;
+            width: 100%;
+            background-color: var(--accent-red);
+            transition: width 0.1s linear;
+        }
+
+        /* Área de Rolagem do Feed */
+        .feed-container {
+            flex: 1;
+            overflow-y: auto;
+            scroll-behavior: smooth;
+            padding-bottom: 80px; /* Espaço para a bottom nav */
+        }
+        /* Customizando a barra de rolagem */
+        .feed-container::-webkit-scrollbar { width: 6px; }
+        .feed-container::-webkit-scrollbar-track { background: var(--bg-base); }
+        .feed-container::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 3px; }
+
+        /* O Post (Estilo Twitter/Threads) */
+        .post {
+            padding: 16px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            gap: 12px;
+            position: relative;
+            z-index: 20;
+            background: var(--bg-base);
+        }
+        .post-avatar {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background-color: var(--bg-surface);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            flex-shrink: 0;
+            border: 1px solid var(--border-color);
+        }
+        .post-content-area {
+            flex: 1;
+            min-width: 0;
+        }
+        .post-header {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 4px;
+        }
+        .post-name {
+            font-weight: 700;
+            font-size: 1rem;
+            color: var(--text-primary);
+        }
+        .post-handle, .post-time {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+        .verified-badge {
+            color: var(--accent-blue);
+            font-size: 0.9rem;
+        }
+        .post-text {
+            font-size: 1.1rem;
+            line-height: 1.4;
+            margin-bottom: 12px;
+            word-wrap: break-word;
+        }
+        .post-media {
+            width: 100%;
+            aspect-ratio: 4/3;
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            background: linear-gradient(145deg, #1a1a1a, #2a2a2a);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 4rem;
+            margin-bottom: 12px;
+        }
+
+        /* Action Buttons (As escolhas do aluno) */
+        .post-actions {
+            display: flex;
+            justify-content: space-between;
+            padding-right: 20px;
+            margin-top: 12px;
+        }
+        .action-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: color 0.2s;
+            font-size: 0.85rem;
+        }
+        .action-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.1rem;
+            transition: background-color 0.2s;
+        }
+        
+        /* Hover Effects autênticos */
+        .action-group.like:hover { color: var(--accent-red); }
+        .action-group.like:hover .action-icon { background-color: rgba(249, 24, 128, 0.1); }
+        
+        .action-group.share:hover { color: var(--accent-blue); }
+        .action-group.share:hover .action-icon { background-color: rgba(29, 155, 240, 0.1); }
+        
+        .action-group.check:hover { color: var(--accent-green); }
+        .action-group.check:hover .action-icon { background-color: rgba(0, 186, 124, 0.1); }
+        
+        .action-group.report:hover { color: var(--accent-gold); }
+        .action-group.report:hover .action-icon { background-color: rgba(255, 215, 0, 0.1); }
+
+        /* Bottom Nav Dummy (Para imersão) */
+        .bottom-nav {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 60px;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(12px);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            z-index: 40;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .nav-icon {
+            font-size: 1.5rem;
+            color: var(--text-secondary);
+            padding: 10px;
+        }
+        .nav-icon.active { color: var(--text-primary); }
+
+        /* --- O SISTEMA DE TENSÃO (BOLHAS E ANSIEDADE) --- */
+        #tension-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 25;
+            background: radial-gradient(circle at 50% 50%, transparent 40%, rgba(249, 24, 128, 0) 100%);
+            transition: background 0.1s linear;
+            overflow: hidden;
+        }
+        .bubble {
+            position: absolute;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.1), var(--bubble-red));
+            border: 1px solid rgba(249, 24, 128, 0.3);
+            box-shadow: 0 0 10px rgba(249, 24, 128, 0.2);
+            animation: floatUp linear forwards;
+            opacity: 0;
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(100vh) scale(0.5); opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { transform: translateY(-20vh) scale(1.5); opacity: 0; }
+        }
+
+        /* --- TELAS DE INTERFACE (INÍCIO, FEEDBACK, RESULTADO) --- */
+        .overlay-screen {
+            background-color: var(--bg-base);
+            padding: 30px;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            overflow-y: auto;
+        }
+
+        h1.title { font-size: 2.2rem; font-weight: 800; margin-bottom: 10px; line-height: 1.1; }
+        .subtitle { font-size: 1.1rem; color: var(--text-secondary); margin-bottom: 40px; line-height: 1.4;}
+
+        .card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 24px;
+            width: 100%;
+            margin-bottom: 20px;
+        }
+
+        .primary-btn {
+            background-color: var(--text-primary);
+            color: var(--bg-base);
+            border: none;
+            border-radius: 30px;
+            padding: 16px 32px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            width: 100%;
+            cursor: pointer;
+            transition: opacity 0.2s, transform 0.1s;
+        }
+        .primary-btn:active { transform: scale(0.97); }
+
+        /* Feedback Modal */
+        .feedback-icon-large {
+            font-size: 4rem;
+            margin-bottom: 20px;
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes popIn {
+            0% { transform: scale(0); }
+            100% { transform: scale(1); }
+        }
+
+        /* Results Stats */
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .stat-item:last-child { border-bottom: none; }
+        .stat-label { display: flex; align-items: center; gap: 10px; font-weight: 600;}
+        .stat-value { font-size: 1.2rem; font-weight: 800; }
+        
+        .dot { width: 12px; height: 12px; border-radius: 50%; }
+        .dot.green { background-color: var(--accent-green); }
+        .dot.red { background-color: var(--accent-red); }
+        .dot.yellow { background-color: var(--accent-gold); }
+
+    </style>
+</head>
+<body>
+
+<div id="app-wrapper">
+    
+    <!-- TELA 1: INÍCIO -->
+    <div id="screen-start" class="screen overlay-screen active">
+        <div style="font-size: 4rem; margin-bottom: 20px;">📱🫧</div>
+        <h1 class="title">Operação<br><span style="color: var(--accent-red);">Fura-Bolha</span></h1>
+        <p class="subtitle">Bem-vindo à rede social simulada. Posts aparecerão no seu feed. Você tem 20 segundos antes da ansiedade tomar conta.</p>
+        
+        <div class="card" style="text-align: left;">
+            <h3 style="margin-bottom: 15px; font-size: 1rem; color: var(--text-secondary);">SUAS OPÇÕES NO FEED:</h3>
+            <div style="display: flex; flex-direction: column; gap: 15px;">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <span style="font-size: 1.5rem;">🔍</span>
+                    <div>
+                        <div style="font-weight: 700;">Checar Fonte</div>
+                        <div style="font-size: 0.85rem; color: var(--text-secondary);">Pesquise antes de acreditar</div>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <span style="font-size: 1.5rem;">🚩</span>
+                    <div>
+                        <div style="font-weight: 700;">Denunciar</div>
+                        <div style="font-size: 0.85rem; color: var(--text-secondary);">Pare o cyberbullying e golpes</div>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; opacity: 0.7;">
+                    <span style="font-size: 1.5rem;">❤️/🔗</span>
+                    <div>
+                        <div style="font-weight: 700;">Curtir / Compartilhar</div>
+                        <div style="font-size: 0.85rem; color: var(--text-secondary);">Cuidado com o impulso!</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <button class="primary-btn" onclick="startGame()">Entrar no Feed</button>
+    </div>
+
+    <!-- TELA 2: O JOGO (FEED) -->
+    <div id="screen-game" class="screen">
+        
+        <!-- Navbar Superior -->
+        <div class="top-nav">
+            <div class="app-logo">Fura<span>Bolha</span></div>
+            <div class="phase-indicator" id="phase-counter">1/10</div>
+            
+            <div class="story-progress-container">
+                <div class="story-progress-fill" id="time-bar"></div>
+            </div>
+        </div>
+
+        <!-- O Feed Rolável -->
+        <div class="feed-container">
+            <!-- Um post "falso" acima para dar sensação de rolagem contínua -->
+            <div class="post" style="opacity: 0.3; filter: blur(2px);">
+                <div class="post-avatar">👤</div>
+                <div class="post-content-area">
+                    <div class="post-header">
+                        <span class="post-name">Usuário Aleatório</span>
+                        <span class="post-handle">@user99</span>
+                    </div>
+                    <div class="post-text">Apenas navegando pelo feed...</div>
+                </div>
+            </div>
+
+            <!-- O Post Principal -->
+            <div class="post" id="main-post">
+                <div class="post-avatar" id="post-avatar">😱</div>
+                
+                <div class="post-content-area">
+                    <div class="post-header">
+                        <span class="post-name" id="post-author">Alunos Unidos</span>
+                        <span class="verified-badge">✓</span>
+                        <span class="post-handle" id="post-handle">@alunos_br</span>
+                        <span class="post-time">· agora</span>
+                    </div>
+                    
+                    <div class="post-text" id="post-text">
+                        URGENTE!! A diretora cortou a internet da escola PARA SEMPRE! Protesto amanhã no pátio!
+                    </div>
+                    
+                    <div class="post-media" id="post-image">🚨</div>
+                    
+                    <div class="post-actions">
+                        <div class="action-group like" onclick="handleAction('impulse')">
+                            <div class="action-icon">❤️</div>
+                            <span>Curtir</span>
+                        </div>
+                        <div class="action-group share" onclick="handleAction('impulse')">
+                            <div class="action-icon">🔁</div>
+                            <span>Repost</span>
+                        </div>
+                        <div class="action-group check" onclick="handleAction('think')">
+                            <div class="action-icon">🔍</div>
+                            <span>Checar</span>
+                        </div>
+                        <div class="action-group report" onclick="handleAction('think')">
+                            <div class="action-icon">🚩</div>
+                            <span>Reportar</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Um post "falso" abaixo para dar sensação de rolagem contínua -->
+            <div class="post" style="opacity: 0.3; filter: blur(2px); border-bottom: none;">
+                <div class="post-avatar">📚</div>
+                <div class="post-content-area">
+                    <div class="post-header">
+                        <span class="post-name">Professora Maria</span>
+                        <span class="post-handle">@profmaria</span>
+                    </div>
+                    <div class="post-text">Lembrando que o trabalho é para amanhã!</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Navbar Falsa -->
+        <div class="bottom-nav">
+            <div class="nav-icon active">🏠</div>
+            <div class="nav-icon">🔍</div>
+            <div class="nav-icon">➕</div>
+            <div class="nav-icon">🔔</div>
+            <div class="nav-icon">👤</div>
+        </div>
+
+        <!-- Camada de Tensão (Bolhas e Filtro Vermelho) -->
+        <div id="tension-layer"></div>
+    </div>
+
+    <!-- TELA 3: FEEDBACK -->
+    <div id="screen-feedback" class="screen overlay-screen">
+        <div class="feedback-icon-large" id="feedback-icon">🏆</div>
+        <h1 class="title" id="feedback-title" style="font-size: 1.8rem;">Bolha Furada!</h1>
+        
+        <div class="card">
+            <p id="feedback-message" style="font-size: 1.1rem; line-height: 1.5;">Você agiu corretamente!</p>
+        </div>
+        
+        <button class="primary-btn" id="btn-next" onclick="nextPhase()">Continuar rolando o feed</button>
+    </div>
+
+    <!-- TELA 4: RESULTADOS -->
+    <div id="screen-result" class="screen overlay-screen">
+        <div style="font-size: 4rem; margin-bottom: 10px;">📊</div>
+        <h3 style="color: var(--text-secondary); font-size: 0.9rem; letter-spacing: 1px; text-transform: uppercase;">Diagnóstico Concluído</h3>
+        <h1 class="title" id="final-title">Super-Herói Digital</h1>
+        
+        <div style="font-size: 3.5rem; font-weight: 900; margin: 20px 0;">
+            <span id="final-score">8</span><span style="font-size: 1.5rem; color: var(--text-secondary);">/10</span>
+        </div>
+
+        <div class="card">
+            <div class="stat-item">
+                <div class="stat-label"><div class="dot green"></div> Leitura Crítica</div>
+                <div class="stat-value" id="stat-good">8</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label"><div class="dot red"></div> Ação Impulsiva</div>
+                <div class="stat-value" id="stat-bad">2</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label"><div class="dot yellow"></div> Ansiedade / Sobrecarga</div>
+                <div class="stat-value" id="stat-timeout">0</div>
+            </div>
+        </div>
+
+        <p id="final-msg" class="subtitle" style="font-size: 0.95rem;">Continua treinando! Toda vez que você pensa antes de compartilhar, a internet fica melhor.</p>
+        
+        <button class="primary-btn" onclick="restartGame()">Jogar Novamente</button>
+    </div>
+
+</div>
+
+<script>
+    const postsData = [
+        {
+            avatar: "😱", author: "Alunos Unidos", handle: "@alunos_br", image: "🚨",
+            text: "URGENTE!! A diretora cortou a internet da escola PARA SEMPRE! Protesto amanhã no pátio! Compartilha antes que apaguem! 🚨🚫",
+            msgSuccess: "MANDOU BEM! 🎯 Você investigou a fonte. Não havia nenhum aviso oficial da escola nos canais reais.",
+            msgError: "CAIU NA FAKE NEWS! 💥 Você reagiu por impulso no 'feed' e ajudou a espalhar pânico desnecessário."
+        },
+        {
+            avatar: "👀", author: "Fofoca da Sala", handle: "@fofocando", image: "😈",
+            text: "Olha o print que vazou da Mariana no recreio! TODO MUNDO tem que ver 👀 Bora expor?? 🔥",
+            msgSuccess: "ÉTICA DIGITAL! 🛡️ Você denunciou. Expor conversas e fotos privadas é cyberbullying e é crime.",
+            msgError: "CÚMPLICE DE CYBERBULLYING! 💔 Um simples 'curtir' valida a agressão e causa sofrimento real ao colega."
+        },
+        {
+            avatar: "💎", author: "Game Hacks", handle: "@diamantes_free", image: "🎁",
+            text: "🚨 BUG LIBERADO! Clique no link abaixo e coloque sua senha para ganhar 10.000 diamantes! Funciona 100% 😱💸",
+            msgSuccess: "GOLPE EVITADO! 🛑 Você percebeu o Phishing. Nunca se coloca senhas em links promissores fora do app oficial.",
+            msgError: "CONTA HACKEADA! 🔓 Você clicou por impulso. Milagres na internet geralmente são iscas para roubar seus dados."
+        },
+        {
+            avatar: "🎉", author: "Feriadão", handle: "@semaula", image: "🏖️",
+            text: "URGENTE: Prefeito decreta feriado surpresa amanhã! NINGUÉM PRECISA IR PRA ESCOLA! 🥳🎉",
+            msgSuccess: "OLHO VIVO! 🧐 Você checou antes. Decretos saem no Diário Oficial, não em posts virais sem fontes.",
+            msgError: "FALTOU À TOA! 📉 Você acreditou num boato de rede social sem checar com a direção da escola."
+        },
+        {
+            avatar: "💪", author: "Dicas Fitness", handle: "@saude_milagre", image: "💊",
+            text: "Nova pílula caseira promete dobrar sua nota na prova e te deixar forte! Os médicos querem esconder isso! 🧠⚡",
+            msgSuccess: "CIÊNCIA VENCEU! 🔬 Você denunciou o curandeirismo. Produtos não regulamentados causam riscos reais à saúde.",
+            msgError: "PERIGO À SAÚDE! 🚑 Curtir posts de 'saúde milagrosa' ajuda o algoritmo a enganar pessoas vulneráveis."
+        },
+        {
+            avatar: "🎤", author: "Cancelamento BR", handle: "@treta_pop", image: "🗣️",
+            text: "ABSURDO! Vazou áudio de IA do cantor famoso xingando os fãs brasileiros. Vamos cancelar ele AGORA! 😡🔪",
+            msgSuccess: "SABEDORIA! 🧘‍♀️ Você percebeu que áudios fora de contexto (Deepfakes) são armas de manipulação e cancelamento.",
+            msgError: "TRIBUNAL DA INTERNET! ⚖️ Você ajudou a 'cancelar' alguém baseado em um conteúdo falso manipulado por IA."
+        },
+        {
+            avatar: "💀", author: "Desafios Virais", handle: "@trend_perigo", image: "📱",
+            text: "NOVA TREND: Prenda a respiração até desmaiar e grave! Quem consegue mais tempo ganha views! 🤪🏆",
+            msgSuccess: "HERÓI DA VIDA REAL! 🦸‍♂️ Você denunciou. Trends perigosas devem ser banidas antes que causem tragédias.",
+            msgError: "RISCO DE VIDA! ⚠️ Compartilhar trends perigosas impulsiona o algoritmo a mostrá-las para crianças menores."
+        },
+        {
+            avatar: "📱", author: "Mega Sorteio", handle: "@sorteio_iphone", image: "📦",
+            text: "Você foi o usuário 1 Milhão! Curta e clique no link para receber seu iPhone 15 Pro Max em casa! ✨",
+            msgSuccess: "ESPERTEZA! 🧠 Você sabe que isso é engenharia social para roubar dados. Não existe almoço grátis.",
+            msgError: "DADOS ROUBADOS! 🕵️‍♂️ Você caiu na armadilha do 'gatilho mental de escassez' e entregou seus dados a criminosos."
+        },
+        {
+            avatar: "👽", author: "Mistérios", handle: "@ufn_escola", image: "🛸",
+            text: "FOTO REAL! Um OVNI no teto da escola ontem de madrugada. O governo tá abafando! Compartilha! 📸🛸",
+            msgSuccess: "DETETIVE DIGITAL! 🔎 Você notou os erros na imagem. Imagens de IA possuem falhas de renderização.",
+            msgError: "ENGANADO PELA IA! 🤖 A imagem era falsa (gerada por Midjourney/DALL-E). Nem toda 'foto' hoje é real."
+        },
+        {
+            avatar: "💰", author: "Revolta Estudantil", handle: "@protesto_escola", image: "💸",
+            text: "LEI APROVADA: Todo aluno terá que pagar 'taxa de carteira' de R$50 pra escola! 😡💸",
+            msgSuccess: "CIDADÃO INFORMADO! 🎈 Você sabe que escolas públicas são gratuitas por lei constitucional. Você checou a fonte!",
+            msgError: "PÂNICO FINANCEIRO! 📉 Você agiu pela emoção (raiva) – o sentimento preferido dos algoritmos para gerar engajamento falso."
+        }
+    ];
+
+    let currentPhaseIndex = 0;
+    let scoreGood = 0;
+    let scoreBad = 0;
+    let scoreTimeout = 0;
+    
+    let timeInterval;
+    let bubbleInterval;
+    const TOTAL_TIME = 20000; // 20 segundos
+    let timeLeft = TOTAL_TIME;
+
+    const screens = {
+        start: document.getElementById('screen-start'),
+        game: document.getElementById('screen-game'),
+        feedback: document.getElementById('screen-feedback'),
+        result: document.getElementById('screen-result')
+    };
+    
+    function showScreen(screenName) {
+        Object.values(screens).forEach(s => s.classList.remove('active'));
+        screens[screenName].classList.add('active');
+        screens[screenName].scrollTop = 0;
+    }
+
+    function startGame() {
+        currentPhaseIndex = 0;
+        scoreGood = 0;
+        scoreBad = 0;
+        scoreTimeout = 0;
+        showScreen('game');
+        loadPhase();
+    }
+
+    function restartGame() {
+        startGame();
+    }
+
+    function createBubble() {
+        const layer = document.getElementById('tension-layer');
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        
+        const size = Math.random() * 60 + 30; // 30px to 90px
+        const left = Math.random() * 100; // 0% to 100%
+        const duration = Math.random() * 2 + 1.5; // 1.5s to 3.5s
+        
+        bubble.style.width = `${size}px`;
+        bubble.style.height = `${size}px`;
+        bubble.style.left = `${left}%`;
+        bubble.style.bottom = `-100px`;
+        bubble.style.animationDuration = `${duration}s`;
+        
+        layer.appendChild(bubble);
+        
+        setTimeout(() => {
+            if(bubble.parentElement) bubble.remove();
+        }, duration * 1000);
+    }
+
+    function loadPhase() {
+        const post = postsData[currentPhaseIndex];
+        
+        document.getElementById('phase-counter').innerText = `${currentPhaseIndex + 1}/10`;
+        document.getElementById('post-avatar').innerText = post.avatar;
+        document.getElementById('post-author').innerText = post.author;
+        document.getElementById('post-handle').innerText = post.handle;
+        document.getElementById('post-text').innerText = post.text;
+        
+        const imgElement = document.getElementById('post-image');
+        imgElement.style.animation = 'none';
+        imgElement.offsetHeight; 
+        imgElement.style.animation = null; 
+        imgElement.innerText = post.image;
+
+        // Reset da interface de tensão
+        timeLeft = TOTAL_TIME;
+        document.getElementById('time-bar').style.width = '100%';
+        document.getElementById('tension-layer').style.background = 'radial-gradient(circle at 50% 50%, transparent 100%, rgba(249, 24, 128, 0) 100%)';
+        document.getElementById('tension-layer').innerHTML = ''; 
+        
+        // Garante que o usuário veja o topo do feed
+        document.querySelector('.feed-container').scrollTop = 0;
+
+        clearInterval(timeInterval);
+        clearTimeout(bubbleInterval);
+
+        timeInterval = setInterval(() => {
+            timeLeft -= 100;
+            const percentage = (timeLeft / TOTAL_TIME) * 100;
+            document.getElementById('time-bar').style.width = `${percentage}%`;
+            
+            // Efeito visual de ansiedade (Túnel de visão avermelhado)
+            const anxietyLevel = 1 - (timeLeft / TOTAL_TIME);
+            const gradientSize = 100 - (anxietyLevel * 70); // O centro limpo diminui
+            const redOpacity = anxietyLevel * 0.8;
+            
+            document.getElementById('tension-layer').style.background = 
+                `radial-gradient(circle at 50% 50%, transparent ${gradientSize}%, rgba(249, 24, 128, ${redOpacity}) 100%)`;
+
+            if (timeLeft <= 0) {
+                handleTimeout();
+            }
+        }, 100);
+
+        let bubbleSpawnRate = 800; // Começa devagar
+        
+        function scheduleBubble() {
+            if(timeLeft > 0) {
+                // Só começa a soltar bolhas na metade final do tempo
+                if (timeLeft < (TOTAL_TIME * 0.7)) {
+                    createBubble();
+                }
+                bubbleSpawnRate = Math.max(80, (timeLeft / TOTAL_TIME) * 800); 
+                bubbleInterval = setTimeout(scheduleBubble, bubbleSpawnRate);
+            }
+        }
+        scheduleBubble();
+    }
+
+    function stopTimers() {
+        clearInterval(timeInterval);
+        clearTimeout(bubbleInterval);
+    }
+
+    function handleAction(type) {
+        stopTimers();
+        const post = postsData[currentPhaseIndex];
+        const fbIcon = document.getElementById('feedback-icon');
+        const fbTitle = document.getElementById('feedback-title');
+        const fbMessage = document.getElementById('feedback-message');
+
+        if (type === 'think') {
+            scoreGood++;
+            fbIcon.innerText = "✅";
+            fbTitle.innerText = "Post Verificado!";
+            fbTitle.style.color = "var(--accent-green)";
+            fbMessage.innerText = post.msgSuccess;
+        } else {
+            scoreBad++;
+            fbIcon.innerText = "❌";
+            fbTitle.innerText = "Erro no Feed!";
+            fbTitle.style.color = "var(--accent-red)";
+            fbMessage.innerText = post.msgError;
+        }
+
+        showScreen('feedback');
+    }
+
+    function handleTimeout() {
+        stopTimers();
+        scoreTimeout++;
+        
+        const fbIcon = document.getElementById('feedback-icon');
+        const fbTitle = document.getElementById('feedback-title');
+        const fbMessage = document.getElementById('feedback-message');
+
+        fbIcon.innerText = "⏳";
+        fbTitle.innerText = "Tempo Esgotado!";
+        fbTitle.style.color = "var(--accent-gold)";
+        fbMessage.innerText = "A pressão do algoritmo te travou. Na internet, quando sentir urgência, bloqueie a tela, respire e pesquise depois com calma.";
+
+        showScreen('feedback');
+    }
+
+    function nextPhase() {
+        currentPhaseIndex++;
+        if (currentPhaseIndex >= postsData.length) {
+            showResults();
+        } else {
+            showScreen('game');
+            loadPhase();
+        }
+    }
+
+    function showResults() {
+        document.getElementById('final-score').innerText = scoreGood;
+        document.getElementById('stat-good').innerText = scoreGood;
+        document.getElementById('stat-bad').innerText = scoreBad;
+        document.getElementById('stat-timeout').innerText = scoreTimeout;
+        
+        let title = "";
+        let msg = "";
+
+        if (scoreGood >= 8) {
+            title = "Cidadão Digital";
+            msg = "Excelente! Você não deixa o design das redes manipular suas emoções. A internet é mais segura com você.";
+        } else if (scoreGood >= 5) {
+            title = "Em Treinamento";
+            msg = "Cuidado! O algoritmo ainda te pega no gatilho emocional às vezes. Sempre duvide de notícias urgentes e revoltantes.";
+        } else {
+            title = "Alvo Fácil";
+            msg = "Alerta Vermelho! Você está agindo no automático. As redes sociais lucram com o seu impulso. Desacelere e leia mais!";
+        }
+
+        document.getElementById('final-title').innerText = title;
+        document.getElementById('final-title').style.color = "var(--text-primary)";
+        document.getElementById('final-msg').innerText = msg;
+
+        showScreen('result');
+    }
+
+</script>
+
+</body>
+</html>
